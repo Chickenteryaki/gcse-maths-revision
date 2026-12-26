@@ -76,7 +76,7 @@ input::placeholder{color:var(--mut);opacity:1}
 .guide{display:grid;grid-template-columns:minmax(0,1fr) 23rem;gap:3.5rem;padding-bottom:5rem;align-items:start}.guide section+section{margin-top:2rem}.guide h2{font-size:1.4rem;margin-bottom:.5rem}.guide section{max-width:42rem;font-size:1.12rem}.guide ul{padding-left:1.2rem}
 .facts{position:sticky;top:5rem;background:var(--sub);border-radius:var(--r2);padding:1.4rem 1.5rem}.facts h2{font-size:1.1rem}.fact{padding:.75rem 0;border-top:1px solid var(--line)}.facts h2+.fact{border-top:0}.fact span.t{display:block;color:var(--mut);font-size:.95rem;margin-bottom:.15rem}.fact .r{font-size:1.08rem}
 .fact .gv{display:inline-block;margin-left:.6rem;font-size:.82rem;color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:.02rem .6rem;white-space:nowrap}
-.idea ul+p,.notes ul+p{margin-top:.9rem}
+.idea ul+p,.notes ul+p{margin-top:.9rem}.idea li+li{margin-top:.45rem}.idea li:has(.mfrac)+li{margin-top:1rem}
 .tips{margin-top:3rem;max-width:44rem}.tips h2{margin-bottom:.8rem}.tips ul{padding-left:1.2rem;display:grid;gap:.6rem}
 /* tutorial */
 .study .tabs{margin:1.6rem 0 2rem}.learn{display:grid;grid-template-columns:18rem minmax(0,48rem);gap:3.5rem;align-items:start;padding-bottom:5rem}
