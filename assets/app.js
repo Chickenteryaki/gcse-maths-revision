@@ -11,9 +11,7 @@ const GMH={
  json(k,d){try{return JSON.parse(this.get(k,'null'))??d}catch(e){return d}},
  set(k,v){k='gmh.'+k;try{const old=localStorage.getItem(k);if(old!==v){Sync.stamp(k,old,v);localStorage.setItem(k,v)}return true}catch(e){toast('This browser did not save that. Check that it allows site data.');return false}},
  marks(){return this.clean(this.json('marks',{}))},
- mark(id,v){const m=this.marks(),was=m[id];if(v)m[id]=v;else delete m[id];this.set('marks',JSON.stringify(m));dispatchEvent(new CustomEvent('gmh-mark',{detail:id}));if(v===1&&was!==1)this.finished(id,m)},
- // the last question of a level or topic
- finished(id,m){const n=+id.slice(1).split('-')[0],l=CODE.indexOf(id.split('-')[1][0])+1,all=l=>this.ids(n,l).every(i=>m[i]===1);if(!all(l))return;toast([1,2,3,4].every(all)?`All 80 questions done: ${this.topics[n-1].name}`:`All 20 ${LV[l].toLowerCase()} questions done`);Motion.party()},
+ mark(id,v){const m=this.marks(),was=m[id];const old={...m};if(v)m[id]=v;else delete m[id];this.set('marks',JSON.stringify(m));dispatchEvent(new CustomEvent('gmh-mark',{detail:id}));if(v===1&&was!==1)Cheer.hit(old,m);else if(v===2)Cheer.miss();else if(!v&&was===1)Cheer.undo()},
  page:n=>`t${String(n).padStart(2,'0')}.html`,
  link(id){return this.page(+id.slice(1).split('-')[0])+'#'+id},
  q(id){const n=+id.slice(1).split('-')[0];return this.data[n]?.q.find(q=>q.i===id)},
@@ -25,7 +23,9 @@ const GMH={
 };
 const daysTo=()=>{const v=GMH.get('exam','');return /^\d{4}-\d\d-\d\d$/.test(v)?Math.round((new Date(v+'T00:00')-new Date().setHours(0,0,0,0))/864e5):null};
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-function toast(t){let b=$('.toasts');if(!b){b=document.createElement('div');b.className='toasts';b.setAttribute('role','status');document.body.append(b)}const e=document.createElement('div');e.className='toast';e.textContent=t;b.append(e);setTimeout(()=>{e.classList.add('out');setTimeout(()=>e.remove(),400)},3600)}
+function toast(t){let b=$('.toasts');if(!b){b=document.createElement('div');b.className='toasts';b.setAttribute('role','status');document.body.append(b)}const e=document.createElement('div');e.className='toast';e.textContent=t;b.append(e);setTimeout(()=>{e.classList.add('out');setTimeout(()=>e.remove(),400)},3600);return e}
+// words for screen readers only
+function tell(t){const e=toast(t);e.className='vh'}
 // typeset every piece of maths inside an element
 const maths=r=>{$$('.k',r).forEach(e=>{if(!e.dataset.d){e.dataset.d=1;katex.render(e.textContent,e,{throwOnError:false,strict:false})}});return r};
 const press=(b,all)=>{Motion.pill(all.find(x=>x.getAttribute('aria-pressed')==='true'),b);all.forEach(x=>x.setAttribute('aria-pressed',x===b))};

@@ -1,10 +1,10 @@
 document.addEventListener('DOMContentLoaded',()=>{
- const G=['Number','Ratio','Algebra','Geometry','Data'],T=GMH.topics;let share=[0,0,0,0,0];
+ const G=['Number','Ratio','Algebra','Geometry','Data'],T=GMH.topics;
  function paint(){const m=GMH.marks(),done=Object.keys(m).filter(i=>m[i]===1),redo=Object.keys(m).filter(i=>m[i]===2),by={};done.forEach(i=>{const k=i.slice(0,-2);by[k]=(by[k]||0)+1});const at=(n,l)=>by[`T${n}-${CODE[l-1]}`]||0,sum=n=>at(n,1)+at(n,2)+at(n,3)+at(n,4);
   if(done.length)Motion.count($('.total'),done.length,k=>`${k.toLocaleString('en-GB')} of 2,400 questions done`);else $('.total').textContent='Your progress';
   $$('.lb').forEach((e,l)=>{const k=T.reduce((s,t)=>s+at(t.n,l+1),0);$('i',e).style.setProperty('--p',k/600);$('em',e).textContent=`${k} of 600`});
-  $$('.card').forEach(c=>{const n=+c.dataset.n;$$('.tr i',c).forEach((e,l)=>e.style.setProperty('--p',at(n,l+1)/20));$('.cnt',c).textContent=`${sum(n)} of 80 done`});
-  G.forEach((g,i)=>{const t=T.filter(t=>t.g===g),k=t.reduce((s,t)=>s+sum(t.n),0);share[i]=k/(80*t.length);$$('.names span')[i].textContent=k?`${k} of ${80*t.length} done`:`${t.length} topics`});
+  $$('.card').forEach(c=>{const n=+c.dataset.n;$$('.tr i',c).forEach((e,l)=>e.style.setProperty('--p',at(n,l+1)/20));c.classList.toggle('full',sum(n)===80);$('.cnt',c).textContent=sum(n)===80?'All 80 done':`${sum(n)} of 80 done`});
+  G.forEach((g,i)=>{const t=T.filter(t=>t.g===g),k=t.reduce((s,t)=>s+sum(t.n),0);const e=$$('.part')[i];$('span',e).textContent=k?`${k} of ${80*t.length} done`:`${t.length} topics`;$('.tr i',e).style.setProperty('--p',k/(80*t.length));e.classList.toggle('full',k===80*t.length)});
   const last=GMH.get('last',''),b=$('.cont');if(GMH.isId(last)){b.href=GMH.link(last);b.textContent=`Continue: ${T[+last.slice(1).split('-')[0]-1].name}`}
   const r=$('.redo');r.hidden=!redo.length;r.textContent=`Do again: ${redo.length} ${redo.length===1?'question':'questions'}`;
   const n=daysTo(),on=n!==null&&n>=0,left=2400-done.length,since=new Date().setHours(0,0,0,0),lo=Sync.local(),today=Object.keys(lo).filter(k=>k.startsWith('m:')&&lo[k][0]===1&&lo[k][1]>=since).length;
@@ -22,39 +22,15 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('.save').onclick=()=>{const o={marks:GMH.marks(),exam:GMH.get('exam',''),papers:GMH.json('papers',[])},a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='gcse_maths_progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
  const f=$('.file');$('.load').onclick=()=>f.click();f.onchange=async()=>{try{const o=JSON.parse(await f.files[0].text()),m=GMH.clean(o.marks),k=Object.keys(m).length,H=(Array.isArray(o.papers)?o.papers:[]).filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.d)&&[1,2,3].includes(x.no)&&Number.isInteger(x.s)&&x.s>=0&&x.s<=80).map(x=>({d:x.d,s:x.s,no:x.no}));if(!k&&!o.exam&&!H.length)throw 0;if(H.length){const old=GMH.json('papers',[]),count=(a,x)=>a.filter(y=>y.d===x.d&&y.s===x.s&&y.no===x.no).length,all=[...old];H.forEach((x,i)=>{if(count(H.slice(0,i+1),x)>count(old,x))all.push(x)});GMH.set('papers',JSON.stringify(all.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0).slice(-40)))}GMH.set('marks',JSON.stringify({...GMH.marks(),...m}));if(/^\d{4}-\d\d-\d\d$/.test(o.exam)&&!GMH.get('exam',''))GMH.set('exam',o.exam);toast(`Progress loaded: ${k} questions`);ex.value=GMH.get('exam','');paint()}catch(e){toast('That file has no saved progress. Choose gcse_maths_progress.json')}f.value=''};
 
- // ---- the five Platonic solids, one for each part of the course. Faces fill in as questions are done. Drag to spin.
- const cv=$('.solids canvas'),cx=cv.getContext('2d'),P=(1+5**.5)/2,sg=[-1,1],perm=(a,b,c)=>sg.flatMap(i=>sg.flatMap(j=>[[a,i*b,j*c],[i*b,j*c,a],[j*c,a,i*b]]));
- const V=[sg.flatMap(a=>sg.flatMap(b=>sg.map(c=>[a,b,c]))),[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]],[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],[...sg.flatMap(a=>sg.flatMap(b=>sg.map(c=>[a,b,c]))),...perm(0,1/P,P)],perm(0,1,P)];
- const sub=(a,b)=>a.map((x,i)=>x-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=a=>{const l=Math.hypot(...a);return a.map(x=>x/l)};
- const solids=V.map(raw=>{const v=[...new Map(raw.map(p=>[p.map(x=>x.toFixed(4)).join().replace(/-0\.0000/g,'0.0000'),p])).values()].map(unit),F=new Map();
-  for(let a=0;a<v.length;a++)for(let b=a+1;b<v.length;b++)for(let c=b+1;c<v.length;c++){let n=cross(sub(v[b],v[a]),sub(v[c],v[a]));if(Math.hypot(...n)<1e-6)continue;n=unit(n);let d=dot(n,v[a]);if(d<0){n=n.map(x=>-x);d=-d}if(d<1e-6||v.some(p=>dot(n,p)>d+1e-6))continue;const k=n.map(x=>(x+1e-9).toFixed(3)).join();if(F.has(k))continue;
-   const on=v.map((p,i)=>i).filter(i=>Math.abs(dot(n,v[i])-d)<1e-6),u=unit(sub(v[on[0]],n.map(x=>x*d))),w=cross(n,u);on.sort((i,j)=>Math.atan2(dot(v[i],w),dot(v[i],u))-Math.atan2(dot(v[j],w),dot(v[j],u)));F.set(k,{n,on})}
-  return{v,f:[...F.values()]}});
- const HUE=[[37,99,235],[8,145,178],[79,70,229],[13,148,136],[2,110,199]],rot=(R,ax,a)=>{const c=Math.cos(a),s=Math.sin(a),M=ax==='x'?[1,0,0,0,c,-s,0,s,c]:[c,0,s,0,1,0,-s,0,c],o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)o.push(M[3*i]*R[j]+M[3*i+1]*R[j+3]+M[3*i+2]*R[j+6]);return o};
- // the solid inside: its corners sit under the faces of the outer one, and its faces under the corners
- const inner=solids.map(s=>s.v.map((p,i)=>{const n=unit(p),u=unit(cross(n,Math.abs(n[0])<.9?[1,0,0]:[0,1,0])),w=cross(n,u);return{n,on:s.f.map((f,j)=>j).filter(j=>s.f[j].on.includes(i)).sort((a,b)=>Math.atan2(dot(s.f[a].n,w),dot(s.f[a].n,u))-Math.atan2(dot(s.f[b].n,w),dot(s.f[b].n,u)))}}));
- // e: how far the faces are from the solid; it follows a spring. al: how visible it is. fil: colour of each face
- const S=solids.map((s,i)=>({...s,R:rot(rot([1,0,0,0,1,0,0,0,1],'y',.6+i*.5),'x',.45),vx:CALM?.006:.09,vy:.0016,ph:i*1.3,e:CALM?0:2.4,ve:0,al:CALM?1:0,open:0,fil:s.f.map(()=>0)}));let W=0,Hh=0,raf=0,seen=true,held=-1,hov=-1,moved=0,px=0,py=0,t0=0,tl=0;
- const size=()=>{const r=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;Hh=cv.clientHeight;cv.width=W*r;cv.height=Hh*r;cx.setTransform(r,0,0,r,0,0)};
- function solidsAt(t){cx.clearRect(0,0,W,Hh);const dark=document.documentElement.dataset.theme==='dark',w=W/5,r=Math.min(w*.41,Hh*.41),L=unit([-.45,.75,.8]);
-  S.forEach((s,i)=>{if(CALM)s.fil=s.f.map((f,j)=>+(j<Math.round(share[i]*s.f.length)));const X=w*(i+.5),Y=Hh/2+(CALM?0:Math.sin(t/1400+s.ph)*r*.045),R=s.R,e=Math.max(0,s.e),z=1/(1+e*.7),tf=p=>[R[0]*p[0]+R[1]*p[1]+R[2]*p[2],R[3]*p[0]+R[4]*p[1]+R[5]*p[2],R[6]*p[0]+R[7]*p[1]+R[8]*p[2]],q=s.v.map(tf),N=s.f.map(f=>tf(f.n)),out=[];
-   const sh=cx.createRadialGradient(X,Hh-6,0,X,Hh-6,r*.8);sh.addColorStop(0,dark?'#ffffff14':'#0000001f');sh.addColorStop(1,'#0000');cx.globalAlpha=s.al;cx.save();cx.translate(0,(Hh-6)*.9);cx.scale(1,.1);cx.fillStyle=sh;cx.fillRect(X-r,0,2*r,Hh*2);cx.restore();
-   const add=(pts,n,on,al)=>{const c=pts[0],face=-n[0]*c[0]-n[1]*c[1]+n[2]*(4.2-c[2])>0;if(!face&&(e<.015||al<0))return;const lit=Math.max(0,dot(n,L)*(face?1:-1)),h=HUE[i],pale=h.map(x=>dark?x*.34+26:x*.2+204),k=((.62+.5*lit)*on+(dark?.6+.75*lit:.84+.18*lit)*(1-on))*(face?1:.8);out.push({z:pts.reduce((a,p)=>a+p[2],0)/pts.length,al:Math.abs(al),pts,c:h.map((x,m)=>Math.min(255,(x*on+pale[m]*(1-on))*k|0))})};
-   s.f.forEach((f,j)=>add(f.on.map(a=>q[a].map((x,m)=>(x+N[j][m]*e)*z)),N[j],s.fil[j],1));
-   if(e>.3)inner[i].forEach(f=>add(f.on.map(a=>N[a].map(x=>x*.5)),tf(f.n),1,-Math.min(1,(e-.3)*4)));
-   out.sort((a,b)=>a.z-b.z).forEach(f=>{cx.globalAlpha=s.al*f.al;cx.beginPath();f.pts.forEach((p,m)=>{const k=4.2/(4.2-p[2]),x=X+p[0]*r*k,y=Y-p[1]*r*k;m?cx.lineTo(x,y):cx.moveTo(x,y)});cx.closePath();cx.fillStyle=`rgb(${f.c.join()})`;cx.fill();cx.strokeStyle=dark?'#000':'#fff';cx.lineWidth=2.2;cx.lineJoin='round';cx.stroke()});cx.globalAlpha=1})}
- const step=t=>{raf=0;t0||=t;const d=Math.min((t-(tl||t))/16.7,3),age=t-t0;tl=t;S.forEach((s,i)=>{const at=age-i*110;if(at<0)return;s.al=Math.min(1,s.al+.035*d);
-   const to=t<s.open?.95:i===hov&&held<0?.13:0;s.ve=(s.ve+(to-s.e)*(at<1500?.011:.03)*d)*(at<1500?.84:.83)**d;s.e+=s.ve*d;if(s.e<0&&!to){s.e=0;s.ve=0}
-   const full=Math.round(share[i]*s.f.length);s.fil.forEach((x,j)=>{if(at>900+j*70)s.fil[j]=x+((j<full)-x)*Math.min(1,.09*d)});
-   if(i!==held){s.R=rot(rot(s.R,'y',s.vx*d),'x',s.vy*d);const v=t<s.open?.022:i===hov?.018:.006;s.vx+=(v-s.vx)*.03*d;s.vy+=(.0016-s.vy)*.03*d}});solidsAt(t);run()},run=()=>{if(raf||!seen||document.hidden||CALM){if(!raf)tl=0;return}raf=requestAnimationFrame(step)};
- new ResizeObserver(()=>{size();solidsAt(performance.now())}).observe(cv);new IntersectionObserver(e=>{seen=e[0].isIntersecting;run()}).observe(cv);document.addEventListener('visibilitychange',run);['gmh-theme','storage','pageshow'].forEach(k=>addEventListener(k,()=>solidsAt(performance.now())));
- cv.onpointerdown=e=>{const b=cv.getBoundingClientRect();held=Math.max(0,Math.min(4,(e.clientX-b.x)/b.width*5|0));moved=0;px=e.clientX;py=e.clientY;cv.setPointerCapture(e.pointerId)};
- cv.onpointermove=e=>{if(held<0){if(e.pointerType==='mouse'){const b=cv.getBoundingClientRect();hov=Math.max(0,Math.min(4,(e.clientX-b.x)/b.width*5|0))}return}const s=S[held];moved+=Math.abs(e.clientX-px)+Math.abs(e.clientY-py);if(!moved)return;s.vx=(e.clientX-px)*.011;s.vy=(e.clientY-py)*.011;s.R=rot(rot(s.R,'y',s.vx),'x',s.vy);px=e.clientX;py=e.clientY;if(CALM)solidsAt(0)};// a click opens the solid and shows the one inside it
- cv.onpointerup=()=>{if(held>=0&&moved<5&&!CALM){const s=S[held],t=performance.now();s.open=t<s.open?0:t+2300}held=-1};cv.onpointercancel=()=>{held=-1};cv.onpointerleave=()=>{hov=-1};$$('.names a').forEach((a,i)=>{a.onpointerenter=()=>hov=i;a.onpointerleave=()=>hov=-1});run();
+ // ---- the five parts of the course: a moving drawing for each. The mouse moves the point on the circle and grows the digits
+ Art.dots($('.dots'));
+ $$('.part').forEach(a=>{const q=Art.mount($('canvas',a),a.dataset.g,{mode:'play',t:a.dataset.g==='Data'?4:undefined});a.addEventListener('pointermove',e=>Art.point(q,e));a.addEventListener('pointerleave',()=>{q.ptr=null});a.onclick=e=>{const t=$(a.getAttribute('href'));if(CALM||!t||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();history.pushState(null,'',a.getAttribute('href'));t.scrollIntoView({behavior:'smooth'})}});
+ // ---- every topic has its own drawing. It plays once when it comes into view, and again under the mouse
+ $$('.card').forEach(c=>{const q=Art.mount($('canvas',c),+c.dataset.n);['pointerenter','focus'].forEach(k=>c.addEventListener(k,()=>q.play()));['pointerleave','blur'].forEach(k=>c.addEventListener(k,()=>q.settle()));
+  c.addEventListener('click',e=>{if(CALM||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();try{sessionStorage.setItem('gmh.pick',c.dataset.n)}catch(x){}Motion.wash(c,e.clientX,e.clientY,()=>{location.href=c.href})})});
+ addEventListener('pageshow',e=>{if(e.persisted)$$('.veil').forEach(v=>v.remove())});
  // ---- arriving on the page
  const h1=$('.hero h1');let been=true;try{been=sessionStorage.getItem('gmh.been');sessionStorage.setItem('gmh.been','1')}catch(e){}
  if(!been&&!CALM){const w=h1.textContent;h1.setAttribute('aria-label',w);h1.innerHTML=[...w].map(c=>c===' '?' ':`<span aria-hidden="true">${c}</span>`).join('');$$('span',h1).forEach((e,i)=>Motion.go(e,[{opacity:0,transform:'translateY(.55em) rotate(8deg)'},{opacity:1,transform:'none'}],{duration:760,delay:i*42,fill:'backwards'}));Motion.lines($$('.hero .lead,.hero .btns>*'),{wait:330,gap:70,t:560,y:16})}
- Motion.reveal([[$('.prog'),$$('.lb,.exam')],...$$('.grp').map(g=>[g,$$('.card',g)])]);Motion.tilt($$('.card'));
- // the topic's name moves from its card to the top of its page
- $$('.card').forEach(c=>c.addEventListener('click',()=>{$('h3',c).style.viewTransitionName='ttl'}));addEventListener('pageshow',()=>$$('.card h3').forEach(e=>e.style.viewTransitionName=''));
+ Motion.reveal([[$('.parts'),$$('.part')],[$('.prog'),$$('.lb,.exam')],...$$('.grp').map(g=>[g,$$('.card',g)])]);Motion.tilt($$('.card,.part'));
 });

@@ -17,6 +17,19 @@ const Motion=(()=>{
  const from=(e,n,p)=>{const b=e.getBoundingClientRect();if(b.width&&b.bottom>0&&b.top<innerHeight)burst(b.x+b.width/2,b.y+b.height/2,n,p)};
  // finishing a level, a topic or a good paper
  function party(){if(CALM)return;const w=innerWidth,h=innerHeight;[[.2,.75],[.8,.75],[.5,.6],[.32,.55],[.68,.55]].forEach(([a,b],i)=>setTimeout(()=>burst(w*a,h*b,34,17,1.5),i*170))}
+ // ---- rockets that open into circles of shapes
+ function fireworks(n){if(CALM)return;for(let i=0;i<n;i++)setTimeout(()=>{if(document.hidden)return;const x=innerWidth*(.12+Math.random()*.76),y=innerHeight*(.12+Math.random()*.4);burst(x,y,30,9+Math.random()*5,Math.PI*2)},i*260)}
+ // ---- picking a topic: its colour spreads from the card, fills the screen, then shrinks to the top of its page
+ const veil=c=>{const v=document.createElement('div');v.className='veil';v.style.background=c;document.body.append(v);return v};
+ function wash(e,x,y,then){const b=e.getBoundingClientRect(),v=veil(getComputedStyle(e).getPropertyValue('--pan'));x||=b.x+b.width/2;y||=b.y+b.height/2;const R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));go(e,[{transform:'none'},{transform:'scale(1.04)'}],{duration:260});v.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${R}px at ${x}px ${y}px)`]},{duration:340,easing:'cubic-bezier(.5,0,.2,1)',fill:'forwards'});burst(x,y,18,9,Math.PI*2);setTimeout(then,270)}
+ function unfold(box,cv,words,skip){const v=veil(getComputedStyle(box).getPropertyValue('--pan')),s=v.getBoundingClientRect(),b=box.getBoundingClientRect(),c=cv.getBoundingClientRect(),z=Math.min(s.width*.6/c.width,s.height*.62/c.height),far=`translate(${s.width/2-c.x-c.width/2}px,${s.height/2-c.y-c.height/2}px)`,T=1500;v.style.pointerEvents='auto';document.body.classList.add('opening');document.documentElement.classList.remove('pre');
+  const A=[v.animate([{clipPath:'inset(0px 0px 0px 0px round 0px)'},{clipPath:'inset(0px 0px 0px 0px round 0px)',offset:.52,easing:IN},{clipPath:`inset(${b.top}px ${s.width-b.right}px ${s.height-b.bottom}px ${b.left}px round 24px)`}],{duration:T,fill:'both'}),
+   cv.animate([{opacity:0,transform:`${far} scale(${z*.9})`,easing:OUT},{opacity:1,transform:`${far} scale(${z})`,offset:.2},{opacity:1,transform:`${far} scale(${z})`,offset:.52,easing:IN},{opacity:1,transform:'none'}],{duration:T,fill:'both'}),
+   ...words.map((e,i)=>e.animate([{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}],{duration:420,delay:T*.78+i*70,easing:OUT,fill:'both'}))];
+  // a click or a key goes straight to the page
+  const end=e=>{if(!v.isConnected)return;if(e)skip();A.forEach(a=>a.cancel());v.remove();document.body.classList.remove('opening');removeEventListener('click',end);removeEventListener('keydown',end)};addEventListener('click',end);addEventListener('keydown',end);setTimeout(end,T+320);return T*.7}
+ // the page of a picked topic is covered with its colour from the first moment, before its questions have loaded
+ try{const p=location.pathname.match(/t(\d\d)(\.html)?$/);if(p&&!CALM&&!location.hash&&+sessionStorage.getItem('gmh.pick')===+p[1]){const h=document.documentElement;h.classList.add('pre');setTimeout(()=>h.classList.remove('pre'),5e3);addEventListener('pagereveal',e=>e.viewTransition?.skipTransition())}}catch(e){}
  // ---- answers
  const right=(ins,b)=>{ins.forEach((e,i)=>go(e,[{transform:'scale(1)'},{transform:'scale(1.05)'},{transform:'scale(1)'}],{duration:320,delay:i*50}));from(b,16,7)};
  const wrong=es=>es.forEach(e=>go(e,[0,-7,6,-4,3,0].map(x=>({transform:`translateX(${x}px)`})),{duration:340,easing:'ease-out'}));
@@ -41,5 +54,5 @@ const Motion=(()=>{
  // ---- light and dark: the new colours open out from the button
  function swap(b,f){if(CALM||!document.startViewTransition){f();return}const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)),h=document.documentElement;h.classList.add('sw');const v=document.startViewTransition(f);
   v.ready.then(()=>h.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${R}px at ${x}px ${y}px)`]},{duration:620,easing:IN,pseudoElement:'::view-transition-new(root)'})).catch(()=>{});v.finished.finally(()=>h.classList.remove('sw'))}
- return{go,burst,from,party,right,wrong,draw,lines,slide,pill,count,reveal,tilt,swap}
+ return{go,burst,from,party,fireworks,wash,unfold,right,wrong,draw,lines,slide,pill,count,reveal,tilt,swap}
 })();
