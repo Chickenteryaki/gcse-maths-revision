@@ -3,15 +3,20 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 const CALM=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const LV=['','Easy','Medium','Hard','Very hard'],CODE='EMHV';
 const GMH={
- data:{},topics:[],
+ data:{},les:{},topics:[],
+ lessons(n,l){this.les[n]=l;l.forEach(e=>e.y.forEach(q=>{q.T=n}))},
  add(d){this.data[d.n]=d;d.q.forEach(q=>{q.T=d.n})},
  isId:i=>/^T([1-9]|[12]\d|30)-[EMHV](0[1-9]|1\d|20)$/.test(i),
+ isLes:i=>/^L([1-9]|[12]\d|30)-(0[1-9]|1\d)$/.test(i),
  clean(o){return Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k,v])=>this.isId(k)&&(v===1||v===2)))},
  get(k,d){try{const v=localStorage.getItem('gmh.'+k);return v===null?d:v}catch(e){return d}},
  json(k,d){try{return JSON.parse(this.get(k,'null'))??d}catch(e){return d}},
  set(k,v){k='gmh.'+k;try{const old=localStorage.getItem(k);if(old!==v){Sync.stamp(k,old,v);localStorage.setItem(k,v)}return true}catch(e){toast('This browser did not save that. Check that it allows site data.');return false}},
  marks(){return this.clean(this.json('marks',{}))},
  mark(id,v){const m=this.marks(),was=m[id];const old={...m};if(v)m[id]=v;else delete m[id];this.set('marks',JSON.stringify(m));dispatchEvent(new CustomEvent('gmh-mark',{detail:id}));if(v===1&&was!==1)Cheer.hit(old,m);else if(v===2)Cheer.miss();else if(!v&&was===1)Cheer.undo()},
+ // finished lessons of the tutorials
+ learnt(){return Object.fromEntries(Object.entries(this.json('learn',{})||{}).filter(([k,v])=>this.isLes(k)&&v===1))},
+ learn(id){const m=this.learnt();if(m[id])return false;m[id]=1;this.set('learn',JSON.stringify(m));dispatchEvent(new CustomEvent('gmh-learn',{detail:id}));return true},
  page:n=>`t${String(n).padStart(2,'0')}.html`,
  link(id){return this.page(+id.slice(1).split('-')[0])+'#'+id},
  q(id){const n=+id.slice(1).split('-')[0];return this.data[n]?.q.find(q=>q.i===id)},
@@ -37,17 +42,17 @@ theme(GMH.get('theme','')||(matchMedia('(prefers-color-scheme:dark)').matches?'d
 const Sync=(()=>{
  const API='https://api.github.com/gists',FILE='gcse-maths-revision-progress.json',AUTH='gmh.sync.auth',TIMES='gmh.sync.times',LS=localStorage;
  const read=(k,d)=>{try{return JSON.parse(LS.getItem(k))??d}catch(e){return d}},obj=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
- const ok=(k,v)=>k.startsWith('m:')?GMH.isId(k.slice(2))&&(v===1||v===2):k==='exam'?typeof v==='string'&&/^(\d{4}-\d\d-\d\d)?$/.test(v):k==='last'&&typeof v==='string'&&GMH.isId(v);
- const keyOk=k=>k.startsWith('m:')?GMH.isId(k.slice(2)):k==='exam'||k==='last';
- const KEYS=['gmh.marks','gmh.exam','gmh.last'],same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
- function flat(key,raw){const o={},put=(k,v)=>{if(ok(k,v))o[k]=v};if(raw==null)return o;if(key==='gmh.marks'){let j;try{j=JSON.parse(raw)}catch(e){}for(const i in obj(j))put('m:'+i,j[i])}else put(key.slice(4),raw);return o}
+ const ok=(k,v)=>k.startsWith('l:')?GMH.isLes(k.slice(2))&&v===1:k.startsWith('m:')?GMH.isId(k.slice(2))&&(v===1||v===2):k==='exam'?typeof v==='string'&&/^(\d{4}-\d\d-\d\d)?$/.test(v):k==='last'&&typeof v==='string'&&GMH.isId(v);
+ const keyOk=k=>k.startsWith('l:')?GMH.isLes(k.slice(2)):k.startsWith('m:')?GMH.isId(k.slice(2)):k==='exam'||k==='last';
+ const KEYS=['gmh.marks','gmh.learn','gmh.exam','gmh.last'],same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ function flat(key,raw){const o={},put=(k,v)=>{if(ok(k,v))o[k]=v};if(raw==null)return o;if(key==='gmh.marks'||key==='gmh.learn'){const p=key==='gmh.marks'?'m:':'l:';let j;try{j=JSON.parse(raw)}catch(e){}for(const i in obj(j))put(p+i,j[i])}else put(key.slice(4),raw);return o}
  function stamp(key,old,now){if(!KEYS.includes(key))return;const a=flat(key,old),b=flat(key,now),t=obj(read(TIMES,{}));let hit=false;for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(!same(a[k],b[k])){t[k]=Math.max(Date.now(),(t[k]||0)+1);hit=true}if(hit){LS.setItem(TIMES,JSON.stringify(t));soon()}}
  function local(){const t=obj(read(TIMES,{})),o={};KEYS.forEach(k=>{const f=flat(k,LS.getItem(k));for(const i in f)o[i]=[f[i],t[i]||0]});for(const i in t)if(!o[i]&&keyOk(i))o[i]=[null,t[i]];return o}
  function tidy(o){const r={},max=Date.now()+864e5;for(const[k,e]of Object.entries(obj(o)))if(Array.isArray(e)&&Number.isFinite(e[1])&&e[1]>=0&&e[1]<max&&(e[0]===null?keyOk(k):ok(k,e[0])))r[k]=[e[0],e[1]];return r}
  const wins=(a,b)=>a[1]!==b[1]?a[1]>b[1]:a[0]!==null&&(b[0]===null||JSON.stringify(a[0])>JSON.stringify(b[0]));
  function merge(a,b){const r={...a};for(const k in b)if(!r[k]||wins(b[k],r[k]))r[k]=b[k];return r}
- function apply(m){const t={},marks={},one={},mine=local();let n=0,shown=0;for(const k in m){const[v,at]=m[k];if(at)t[k]=at;if(!same(mine[k]?.[0]??null,v)){n++;if(k.startsWith('m:'))shown++}if(v===null)continue;if(k.startsWith('m:'))marks[k.slice(2)]=v;else one[k]=v}
-  if(n){LS.setItem('gmh.marks',JSON.stringify(marks));for(const k of['exam','last'])k in one?LS.setItem('gmh.'+k,one[k]):LS.removeItem('gmh.'+k)}LS.setItem(TIMES,JSON.stringify(t));return[n,shown]}
+ function apply(m){const t={},marks={},learn={},one={},mine=local();let n=0,shown=0;for(const k in m){const[v,at]=m[k];if(at)t[k]=at;if(!same(mine[k]?.[0]??null,v)){n++;if(k.startsWith('m:'))shown++}if(v===null)continue;if(k.startsWith('m:'))marks[k.slice(2)]=v;else if(k.startsWith('l:'))learn[k.slice(2)]=v;else one[k]=v}
+  if(n){LS.setItem('gmh.marks',JSON.stringify(marks));LS.setItem('gmh.learn',JSON.stringify(learn));for(const k of['exam','last'])k in one?LS.setItem('gmh.'+k,one[k]):LS.removeItem('gmh.'+k)}LS.setItem(TIMES,JSON.stringify(t));return[n,shown]}
  let state='off',when=0,busy=null,again=false,timer=0,pause=0,why='',seen=null;
  const auth=()=>{const a=obj(read(AUTH,{}));return /^[\w-]{20,255}$/.test(a.token)&&/^[0-9a-f]{20,64}$/.test(a.id)?a:null};
  function say(s,w=''){state=s;why=w;dispatchEvent(new CustomEvent('gmh-sync'))}
