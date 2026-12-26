@@ -1,0 +1,29 @@
+// Exam-style papers: 80 marks, 90 minutes, easy questions first. The paper in progress is kept if the page is closed.
+document.addEventListener('DOMContentLoaded',()=>{
+ const pick=$('.pick'),sheet=$('.sheet'),res=$('.result'),items=$('.items',sheet),clock=$('.clock');let P=GMH.json('paper',null),tick=0;
+ if(P&&!(Array.isArray(P.ids)&&P.ids.length&&P.ids.every(i=>GMH.isId(i))))P=null;
+ const keep=()=>GMH.set('paper',P?JSON.stringify(P):'null');
+ // share of the marks for each part of the course (Edexcel Higher), and for each level
+ const PART={Number:12,Ratio:16,Algebra:24,Geometry:16,Data:12},LEVEL=[0,14,22,24,20];
+ function build(no){const free=no===1,m=GMH.marks(),old=new Set(GMH.json('used',[])),all=GMH.topics.flatMap(t=>[1,2,3,4].flatMap(l=>GMH.ids(t.n,l).map(i=>({i,g:t.g,...GMH.info(i)})))).filter(q=>!free||q.n),fresh=q=>(old.has(q.i)?2:0)+(m[q.i]===1?1:0)+(!free&&q.n?1.2:0)+Math.random()*1.5;
+  for(let go=0;go<400;go++){const part={...PART},lev=[...LEVEL],top={},out=[];let left=80;const bag=all.map(q=>[fresh(q),q]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+   for(const loose of[0,3,9])for(const q of bag){if(left<=0)break;if(q.m>left||q.m>part[q.g]+loose||q.m>lev[q.l]+loose||(top[q.t]||0)>=(q.g==='Data'?3:loose===9?2:1)||out.includes(q))continue;out.push(q);left-=q.m;part[q.g]-=q.m;lev[q.l]-=q.m;top[q.t]=(top[q.t]||0)+1}
+   if(!left)return out.sort((a,b)=>a.l-b.l||a.m-b.m||Math.random()-.5).map(q=>q.i)}
+  return null}
+ const show=x=>{pick.hidden=x!==pick;sheet.hidden=x!==sheet;res.hidden=x!==res;$('.head').hidden=x!==pick};
+ const left=()=>P.end-Date.now(),time=()=>{const s=Math.round(left()/1e3),a=Math.abs(s);clock.textContent=P.marking?'Marking':P.end?`${s<0?'Over by ':''}${Math.floor(a/3600)}:${String(Math.floor(a/60)%60).padStart(2,'0')}:${String(a%60).padStart(2,'0')}`:'No timer'};
+ async function open(){try{await GMH.need(P.ids.map(i=>GMH.info(i).t))}catch(e){toast(e.message);return}
+  $('.ptitle').textContent=P.no===1?'Paper 1, no calculator':`Paper ${P.no}, calculator allowed`;items.replaceChildren(...P.ids.map((i,k)=>{const c=card(GMH.q(i),{exam:1,paper:1,title:k+1,typed:v=>{P.ans[i]=v;keep()}});(P.ans[i]||[]).forEach((v,j)=>{if(c.api.ins[j])c.api.ins[j].value=v});return c}));show(sheet);clearInterval(tick);tick=setInterval(time,500);time();if(P.marking)mark()}
+ // ---- marking: typed answers are checked, and the student gives the marks for each question
+ function mark(){P.marking=1;keep();time();$('.finish').textContent='Finish marking';$$('.q',items).forEach((e,k)=>{const id=P.ids[k],q=GMH.q(id),a=e.api;if($('.award',e))return;let auto=null;
+   if(q.v&&a.ins.some(i=>i.value.trim())){const j=a.judge(),s=$('.say',e);a.ins.forEach((i,n)=>{i.className=j.each[n]==='ok'?'ok':'no'});s.className='say '+(j.r==='ok'?'ok':'no');s.textContent=j.r==='ok'?(q.h?'Correct. Check the rest of your answer, then give your marks.':'Correct.'):'Not the expected answer. Give yourself marks for correct working.';if(j.r==='ok'&&!q.h)auto=q.m}
+   a.ins.forEach(i=>i.readOnly=true);a.solve(true);if(P.got[id]===undefined&&auto!==null)P.got[id]=auto;const w=document.createElement('div');w.className='award';w.innerHTML=`<span>Marks</span>${Array.from({length:q.m+1},(_,n)=>`<button aria-pressed="${P.got[id]===n}" aria-label="${n} ${n===1?'mark':'marks'}">${n}</button>`).join('')}`;const b=$$('button',w);b.forEach((x,n)=>x.onclick=()=>{P.got[id]=n;press(x,b);keep();sum()});$('.sol',e).after(w)});keep();sum()}
+ const sum=()=>{const g=P.ids.filter(i=>P.got[i]!==undefined);$('.sofar').textContent=`${g.reduce((s,i)=>s+P.got[i],0)} marks so far, ${P.ids.length-g.length} questions left to mark`};
+ function finish(){const miss=P.ids.findIndex(i=>P.got[i]===undefined);if(miss>=0){toast(`Question ${miss+1} has no marks yet`);$$('.q',items)[miss].scrollIntoView({block:'start'});return}
+  clearInterval(tick);const s=P.ids.reduce((a,i)=>a+P.got[i],0),h=GMH.json('papers',[]);h.push({d:new Date().toISOString().slice(0,10),s,no:P.no});GMH.set('papers',JSON.stringify(h.slice(-40)));const m=GMH.marks();P.ids.forEach(i=>m[i]=P.got[i]===GMH.info(i).m?1:2);GMH.set('marks',JSON.stringify(m));GMH.set('used',JSON.stringify([...GMH.json('used',[]),...P.ids].slice(-240)));
+  const lost={};P.ids.forEach(i=>{const x=GMH.info(i),d=x.m-P.got[i];if(d)lost[x.t]=(lost[x.t]||0)+d});const L=Object.entries(lost).sort((a,b)=>b[1]-a[1]);$('.lost').innerHTML=L.map(([t,d])=>`<li><a href="${GMH.page(t)}">${GMH.topics[t-1].name}</a><span>${d} ${d===1?'mark':'marks'} lost</span></li>`).join('')||'<li>No marks lost</li>';P=null;keep();past();show(res);Motion.count($('.big',res),0,()=>'',0);Motion.count($('.big',res),s,k=>`${k} / 80`,1400);Motion.lines($$('.lost li'),{wait:300,gap:50});if(s>=60)setTimeout(Motion.party,900);scrollTo(0,0)}
+ const past=()=>{const h=GMH.json('papers',[]);$('.pastb').hidden=!h.length;$('.past').innerHTML=h.slice().reverse().slice(0,12).map(x=>`<li><span>${new Date(x.d+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}, paper ${+x.no}</span><b>${+x.s} / 80</b></li>`).join('')};
+ $$('.newp').forEach(b=>b.onclick=()=>{const no=+b.dataset.p;if(P&&Object.values(P.ans||{}).some(v=>v.some(x=>x))&&!confirm(`Start a new paper? Your unfinished Paper ${P.no} will be lost.`))return;const ids=build(no);if(!ids){toast('Could not build a paper. Try again.');return}P={no,ids,ans:{},got:{},end:$('.timed').checked?Date.now()+54e5:0};keep();open().then(()=>scrollTo(0,0))});
+ $('.finish').onclick=()=>{if(P.marking)return finish();mark();scrollTo(0,0)};$('.leave').onclick=()=>{clearInterval(tick);show(pick);resume()};$('.again').onclick=()=>show(pick);
+ const resume=()=>{const b=$('.resume');b.hidden=!P;if(P)$('span',b).textContent=`You have an unfinished Paper ${P.no}.`};$('.resume .btn').onclick=()=>{open().then(()=>scrollTo(0,0))};past();resume();
+});

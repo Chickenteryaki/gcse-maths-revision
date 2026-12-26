@@ -1,0 +1,83 @@
+// Shared by every page: theme, saved progress, sync, and small helpers. Everything saved starts with "gmh.".
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const CALM=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const LV=['','Easy','Medium','Hard','Very hard'],CODE='EMHV';
+const GMH={
+ data:{},topics:[],
+ add(d){this.data[d.n]=d;d.q.forEach(q=>{q.T=d.n})},
+ isId:i=>/^T([1-9]|[12]\d|30)-[EMHV](0[1-9]|1\d|20)$/.test(i),
+ clean(o){return Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k,v])=>this.isId(k)&&(v===1||v===2)))},
+ get(k,d){try{const v=localStorage.getItem('gmh.'+k);return v===null?d:v}catch(e){return d}},
+ json(k,d){try{return JSON.parse(this.get(k,'null'))??d}catch(e){return d}},
+ set(k,v){k='gmh.'+k;try{const old=localStorage.getItem(k);if(old!==v){Sync.stamp(k,old,v);localStorage.setItem(k,v)}return true}catch(e){toast('This browser did not save that. Check that it allows site data.');return false}},
+ marks(){return this.clean(this.json('marks',{}))},
+ mark(id,v){const m=this.marks(),was=m[id];if(v)m[id]=v;else delete m[id];this.set('marks',JSON.stringify(m));dispatchEvent(new CustomEvent('gmh-mark',{detail:id}));if(v===1&&was!==1)this.finished(id,m)},
+ // the last question of a level or topic
+ finished(id,m){const n=+id.slice(1).split('-')[0],l=CODE.indexOf(id.split('-')[1][0])+1,all=l=>this.ids(n,l).every(i=>m[i]===1);if(!all(l))return;toast([1,2,3,4].every(all)?`All 80 questions done: ${this.topics[n-1].name}`:`All 20 ${LV[l].toLowerCase()} questions done`);Motion.party()},
+ page:n=>`t${String(n).padStart(2,'0')}.html`,
+ link(id){return this.page(+id.slice(1).split('-')[0])+'#'+id},
+ q(id){const n=+id.slice(1).split('-')[0];return this.data[n]?.q.find(q=>q.i===id)},
+ ids(n,l){return Array.from({length:20},(_,i)=>`T${n}-${CODE[l-1]}${String(i+1).padStart(2,'0')}`)},
+ // marks and calculator flag of a question, without loading its topic
+ info(id){const[a,b]=id.slice(1).split('-'),k=this.topics[a-1].k[CODE.indexOf(b[0])],i=(+b.slice(1)-1)*2;return {t:+a,l:CODE.indexOf(b[0])+1,m:+k[i],n:k[i+1]==='n'}},
+ // load the question files of some topics
+ need(ns){return Promise.all([...new Set(ns)].filter(n=>!this.data[n]).map(n=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=`data/t${String(n).padStart(2,'0')}.js`;s.onload=ok;s.onerror=()=>no(Error('The questions did not load. Check your connection and reload the page.'));document.head.append(s)})))}
+};
+const daysTo=()=>{const v=GMH.get('exam','');return /^\d{4}-\d\d-\d\d$/.test(v)?Math.round((new Date(v+'T00:00')-new Date().setHours(0,0,0,0))/864e5):null};
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function toast(t){let b=$('.toasts');if(!b){b=document.createElement('div');b.className='toasts';b.setAttribute('role','status');document.body.append(b)}const e=document.createElement('div');e.className='toast';e.textContent=t;b.append(e);setTimeout(()=>{e.classList.add('out');setTimeout(()=>e.remove(),400)},3600)}
+// typeset every piece of maths inside an element
+const maths=r=>{$$('.k',r).forEach(e=>{if(!e.dataset.d){e.dataset.d=1;katex.render(e.textContent,e,{throwOnError:false,strict:false})}});return r};
+const press=(b,all)=>{Motion.pill(all.find(x=>x.getAttribute('aria-pressed')==='true'),b);all.forEach(x=>x.setAttribute('aria-pressed',x===b))};
+const theme=t=>{document.documentElement.dataset.theme=t};
+theme(GMH.get('theme','')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
+
+// Progress sync between computers, through one secret gist on the student's own GitHub account.
+// Every saved item is kept as item -> [value, time], and the newest change wins, item by item.
+const Sync=(()=>{
+ const API='https://api.github.com/gists',FILE='gcse-maths-revision-progress.json',AUTH='gmh.sync.auth',TIMES='gmh.sync.times',LS=localStorage;
+ const read=(k,d)=>{try{return JSON.parse(LS.getItem(k))??d}catch(e){return d}},obj=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
+ const ok=(k,v)=>k.startsWith('m:')?GMH.isId(k.slice(2))&&(v===1||v===2):k==='exam'?typeof v==='string'&&/^(\d{4}-\d\d-\d\d)?$/.test(v):k==='last'&&typeof v==='string'&&GMH.isId(v);
+ const keyOk=k=>k.startsWith('m:')?GMH.isId(k.slice(2)):k==='exam'||k==='last';
+ const KEYS=['gmh.marks','gmh.exam','gmh.last'],same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ function flat(key,raw){const o={},put=(k,v)=>{if(ok(k,v))o[k]=v};if(raw==null)return o;if(key==='gmh.marks'){let j;try{j=JSON.parse(raw)}catch(e){}for(const i in obj(j))put('m:'+i,j[i])}else put(key.slice(4),raw);return o}
+ function stamp(key,old,now){if(!KEYS.includes(key))return;const a=flat(key,old),b=flat(key,now),t=obj(read(TIMES,{}));let hit=false;for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(!same(a[k],b[k])){t[k]=Math.max(Date.now(),(t[k]||0)+1);hit=true}if(hit){LS.setItem(TIMES,JSON.stringify(t));soon()}}
+ function local(){const t=obj(read(TIMES,{})),o={};KEYS.forEach(k=>{const f=flat(k,LS.getItem(k));for(const i in f)o[i]=[f[i],t[i]||0]});for(const i in t)if(!o[i]&&keyOk(i))o[i]=[null,t[i]];return o}
+ function tidy(o){const r={},max=Date.now()+864e5;for(const[k,e]of Object.entries(obj(o)))if(Array.isArray(e)&&Number.isFinite(e[1])&&e[1]>=0&&e[1]<max&&(e[0]===null?keyOk(k):ok(k,e[0])))r[k]=[e[0],e[1]];return r}
+ const wins=(a,b)=>a[1]!==b[1]?a[1]>b[1]:a[0]!==null&&(b[0]===null||JSON.stringify(a[0])>JSON.stringify(b[0]));
+ function merge(a,b){const r={...a};for(const k in b)if(!r[k]||wins(b[k],r[k]))r[k]=b[k];return r}
+ function apply(m){const t={},marks={},one={},mine=local();let n=0,shown=0;for(const k in m){const[v,at]=m[k];if(at)t[k]=at;if(!same(mine[k]?.[0]??null,v)){n++;if(k.startsWith('m:'))shown++}if(v===null)continue;if(k.startsWith('m:'))marks[k.slice(2)]=v;else one[k]=v}
+  if(n){LS.setItem('gmh.marks',JSON.stringify(marks));for(const k of['exam','last'])k in one?LS.setItem('gmh.'+k,one[k]):LS.removeItem('gmh.'+k)}LS.setItem(TIMES,JSON.stringify(t));return[n,shown]}
+ let state='off',when=0,busy=null,again=false,timer=0,pause=0,why='',seen=null;
+ const auth=()=>{const a=obj(read(AUTH,{}));return /^[\w-]{20,255}$/.test(a.token)&&/^[0-9a-f]{20,64}$/.test(a.id)?a:null};
+ function say(s,w=''){state=s;why=w;dispatchEvent(new CustomEvent('gmh-sync'))}
+ async function call(path,token,o={}){const r=await fetch(API+path,{cache:'no-store',...o,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,...(o.body?{'Content-Type':'application/json'}:{})}});if(!r.ok){const e=Error('HTTP '+r.status);e.status=r.status;e.wait=+r.headers.get('retry-after')||0;throw e}return r.json()}
+ const pack=i=>JSON.stringify({files:{[FILE]:{content:JSON.stringify({v:1,items:i})}}});
+ async function items(g){const f=g.files?.[FILE];if(!f)return{};let c=f.content;if(f.truncated)throw Error('too big');return tidy(JSON.parse(c).items)}
+ async function round(){const a=auth();if(!a)return say('off');say('busy');
+  try{const there=await items(await call('/'+a.id,a.token)),all=merge(there,local()),[n,shown]=apply(all);seen=all;if(n){dispatchEvent(new Event('storage'));if(shown)toast(shown===1?'1 change arrived from your other computer':`${shown} changes arrived from your other computer`)}
+   if(Object.keys(all).some(k=>!same(all[k],there[k])))await call('/'+a.id,a.token,{method:'PATCH',body:pack(all)});when=Date.now();pause=0;say('on')}
+  catch(e){if(e.status===401)say('stop','GitHub no longer accepts the key. It may have expired. Make a new one and connect again.');else if(e.status===404)say('stop','The progress file is missing from your GitHub, or this key cannot open it. Connect again.');
+   else{pause=Date.now()+(e.wait*1e3||(e.status===403||e.status===429?3e5:2e4));say('wait',navigator.onLine?'GitHub did not answer. It will try again by itself.':'You are offline. Progress is saved here and will sync when you are back.')}}}
+ function now(){if(busy){again=true;return busy}clearTimeout(timer);timer=0;return busy=round().finally(()=>{busy=null;if(again){again=false;soon()}})}
+ function soon(){if(timer||!auth()||state==='stop')return;timer=setTimeout(()=>{timer=0;now()},Math.max(8e3,pause-Date.now()))}
+ function flush(){const a=auth(),body=a&&seen&&pack(merge(seen,local()));if(body&&body.length<6e4){clearTimeout(timer);timer=0;call('/'+a.id,a.token,{method:'PATCH',body,keepalive:true}).then(()=>{when=Date.now()},()=>soon())}else now()}
+ async function connect(text){text=text.trim();const c=text.match(/^gmh1\.([0-9a-f]{20,64})\.([\w-]{20,255})$/),token=c?c[2]:text;let id=c?c[1]:'',made=false;
+  if(!/^(github_pat_|ghp_)\w{20,}$/.test(token))throw Error('That does not look like a GitHub key or a code from your other computer.');
+  try{if(id)await call('/'+id,token);else{id=(await call('?per_page=100',token)).find(g=>g.files?.[FILE])?.id;if(!id){id=(await call('',token,{method:'POST',body:JSON.stringify({description:'GCSE maths revision progress',public:false,...JSON.parse(pack(local()))})})).id;made=true}}}
+  catch(e){throw Error(e.status===401?'GitHub did not accept that key. Copy it again, all of it.':e.status===403||e.status===404?'That key cannot save gists. Make a new one with the link above.':'Could not reach GitHub. Check the connection and try again.')}
+  LS.setItem(AUTH,JSON.stringify({token,id}));pause=0;await now();return made}
+ const off=()=>{LS.removeItem(AUTH);say('off')},code=()=>{const a=auth();return a?`gmh1.${a.id}.${a.token}`:''};
+ const text=()=>({off:'Sync is off',busy:when?'Synced':'Syncing',on:'Synced',wait:'Waiting to sync',stop:'Sync needs attention'})[state];
+ addEventListener('DOMContentLoaded',()=>{if(auth())now()});
+ document.addEventListener('visibilitychange',()=>{if(!auth()||state==='stop')return;if(!document.hidden)now();else if(timer)flush()});
+ addEventListener('online',()=>{pause=0;if(auth())now()});
+ setInterval(()=>{if(!document.hidden&&auth()&&state!=='stop'&&!timer&&Date.now()>pause)now()},45e3);
+ return{stamp,local,merge,apply,tidy,now,connect,off,code,text,get state(){return state},get why(){return why},get when(){return when}}
+})();
+document.addEventListener('DOMContentLoaded',()=>{
+ const b=$('.themebtn'),f=()=>{const t=document.documentElement.dataset.theme==='dark'?'Light mode':'Dark mode';b.title=t;b.setAttribute('aria-label',t)};f();
+ b.onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';GMH.set('theme',t);Motion.swap(b,()=>{theme(t);f();dispatchEvent(new Event('gmh-theme'))})};
+ const c=()=>{const e=$('.syncchip');e.dataset.s=Sync.state;e.textContent=Sync.text();e.title=Sync.why};addEventListener('gmh-sync',c);c();
+ const d=()=>{const n=daysTo(),e=$('.cd');e.hidden=n===null||n<0;e.innerHTML=n===0?'<b>Exam today</b>':`<b>${n}</b> ${n===1?'day':'days'} left`};d();addEventListener('storage',d);addEventListener('gmh-exam',d);
+});
